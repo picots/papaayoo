@@ -3,7 +3,7 @@ use macroquad::ui::{hash, root_ui};
 
 use crate::card::Card;
 use crate::game::{Game, GameState};
-use crate::player::PlayerKind;
+use crate::player::{Player, PlayerKind};
 
 // Card dimensions
 pub const CARD_W: f32 = 70.0;
@@ -63,23 +63,7 @@ fn draw_rounded_rect_outline(x: f32, y: f32, w: f32, h: f32, _r: f32, color: Col
     draw_rectangle_lines(x, y, w, h, 2.0, color);
 }
 
-pub fn draw_game(game: &mut Game, names: &mut Vec<String>, hovered_card: Option<usize>) {
-    let sw = screen_width();
-    let sh = screen_height();
-
-    // Background (green felt)
-    clear_background(Color::new(0.13, 0.55, 0.13, 1.0));
-
-    // Title + Round info
-    draw_text(
-        &format!("PAPAYOO - Manche {}", game.round),
-        sw / 2.0 - 120.0,
-        30.0,
-        28.0,
-        WHITE,
-    );
-
-    // Payoo suit indicator
+fn draw_payoo_suit(game: &mut Game, sw: f32) {
     if let Some(payoo) = &game.payoo_suit
         && game.state != GameState::ChooseNames
         && game.state != GameState::GivingCards
@@ -87,8 +71,9 @@ pub fn draw_game(game: &mut Game, names: &mut Vec<String>, hovered_card: Option<
         let txt = format!("Payoo : {}", payoo.symbol());
         draw_text(&txt, sw - 160.0, 30.0, 24.0, YELLOW);
     }
+}
 
-    // Scores (top-left)
+fn draw_scores(game: &mut Game) {
     for (i, p) in game.players.iter().enumerate() {
         let y = 60.0 + i as f32 * 24.0;
         let active = i == game.current_player;
@@ -101,12 +86,35 @@ pub fn draw_game(game: &mut Game, names: &mut Vec<String>, hovered_card: Option<
             color,
         );
     }
+}
 
-    if game.state == GameState::ChooseNames {
-        draw_names_overlay(game, names, sw, sh);
+fn draw_state_overlay(game: &Game, sw: f32, sh: f32) {
+    match &game.state {
+        GameState::GivingCards => {
+            draw_giving_overlay(game, sw, sh);
+        }
+        GameState::TrickEnd => {
+            if let Some(w) = game.trick_winner {
+                let msg = format!("{} remporte le pli !", game.players[w].name);
+                draw_centered_message(&msg, sw, sh);
+            }
+        }
+        GameState::RoundEnd => draw_round_end_overlay(game, sw, sh),
+        GameState::GameOver => draw_game_over_overlay(game, sw, sh),
+        GameState::AITurn => {
+            draw_text(
+                "L'IA réfléchit...",
+                sw / 2.0 - 80.0,
+                sh / 2.0 - 80.0,
+                22.0,
+                LIGHTGRAY,
+            );
+        }
+        _ => {}
     }
+}
 
-    // Trick center — show last_trick during TrickEnd, otherwise current trick
+fn draw_displayed_trick(game: &Game, sw: f32, sh: f32) {
     let displayed_trick = if game.state == GameState::TrickEnd {
         &game.last_trick
     } else {
@@ -119,14 +127,16 @@ pub fn draw_game(game: &mut Game, names: &mut Vec<String>, hovered_card: Option<
         draw_card(card, x, y, false, false);
         draw_text(&game.players[*player_idx].name, x, y - 16.0, 16.0, WHITE);
     }
+}
 
-    // Opponent hands (top — show backs)
+fn draw_players(game: &Game, sw: f32, sh: f32) {
     let positions = [
         (sw / 2.0 - 40.0, sh - 150.0), // Bottom (human)
         (sw / 2.0 - 40.0, 75.0),       // Top (bot 2)
         (30.0, sh / 2.0 - 50.0),       // Left (bot 1)
         (sw - 180.0, sh / 2.0 - 50.0), // Right (bot 3)
     ];
+
     for (i, (bx, by)) in positions.iter().enumerate() {
         let p = &game.players[i];
         let count = p.hand.len();
@@ -153,9 +163,9 @@ pub fn draw_game(game: &mut Game, names: &mut Vec<String>, hovered_card: Option<
             );
         }
     }
+}
 
-    // Human hand (bottom)
-    let human = &game.players[0];
+fn toggle_hovered_card(game: &Game, human: &Player, hovered_card: Option<usize>, sw: f32, sh: f32) {
     let hand = &human.hand;
     let hand_w = hand.len() as f32 * (CARD_W + 6.0);
     let hx_start = sw / 2.0 - hand_w / 2.0;
@@ -184,31 +194,33 @@ pub fn draw_game(game: &mut Game, names: &mut Vec<String>, hovered_card: Option<
             grayed,
         );
     }
+}
 
-    // State overlays
-    match &game.state {
-        GameState::GivingCards => {
-            draw_giving_overlay(game, sw, sh);
-        }
-        GameState::TrickEnd => {
-            if let Some(w) = game.trick_winner {
-                let msg = format!("{} remporte le pli !", game.players[w].name);
-                draw_centered_message(&msg, sw, sh);
-            }
-        }
-        GameState::RoundEnd => draw_round_end_overlay(game, sw, sh),
-        GameState::GameOver => draw_game_over_overlay(game, sw, sh),
-        GameState::AITurn => {
-            draw_text(
-                "L'IA réfléchit...",
-                sw / 2.0 - 80.0,
-                sh / 2.0 - 80.0,
-                22.0,
-                LIGHTGRAY,
-            );
-        }
-        _ => {}
+pub fn draw_game(game: &mut Game, names: &mut Vec<String>, hovered_card: Option<usize>) {
+    let sw = screen_width();
+    let sh = screen_height();
+
+    clear_background(Color::new(0.13, 0.55, 0.13, 1.0));
+    draw_text(
+        &format!("PAPAYOO - Manche {}", game.round),
+        sw / 2.0 - 120.0,
+        30.0,
+        28.0,
+        WHITE,
+    );
+
+    draw_payoo_suit(game, sw);
+    draw_scores(game);
+    if game.state == GameState::ChooseNames {
+        draw_names_overlay(game, names, sw, sh);
     }
+    draw_displayed_trick(game, sw, sh);
+    draw_players(game, sw, sh);
+
+    let human = &game.players[0];
+    toggle_hovered_card(game, human, hovered_card, sw, sh);
+
+    draw_state_overlay(game, sw, sh);
 }
 
 pub fn hovered_hand_card(sw: f32, sh: f32, hand_size: usize, mx: f32, my: f32) -> Option<usize> {

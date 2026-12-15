@@ -23,15 +23,17 @@ async fn main() {
     let mut names = game.get_names();
     let mut ai_timer: f32 = 0.0; // Small delay before AI plays
     let mut is_fullscreen = true;
+    let mut sw = screen_width();
+    let mut sh = screen_height();
 
     loop {
         if is_key_pressed(KeyCode::Escape) {
             is_fullscreen = !is_fullscreen;
             set_fullscreen(is_fullscreen);
+            sw = screen_width();
+            sh = screen_height();
         }
 
-        let sw = screen_width();
-        let sh = screen_height();
         let dt = get_frame_time();
         let (mx, my) = mouse_position();
 
